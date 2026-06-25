@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Кредитный калькулятор</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 { color: #1a73e8; margin-bottom: 20px; }
+        h2 { color: #333; margin-bottom: 15px; font-size: 18px; }
+        
+        .card { background: white; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 500; color: #555; }
+        input { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; }
+        input:focus { outline: none; border-color: #1a73e8; }
+        
+        button { background: #1a73e8; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; margin-right: 10px; }
+        button:hover { background: #1557b0; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        button.secondary { background: #5f6368; }
+        button.secondary:hover { background: #4a4e52; }
+        
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        th, td { padding: 8px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #f8f9fa; font-weight: 600; color: #333; }
+        tr:hover { background: #f8f9fa; }
+        
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 3px; font-size: 11px; font-weight: 600; }
+        .badge-paid { background: #e6f4ea; color: #1e8e3e; }
+        .badge-unpaid { background: #fce8e6; color: #d93025; }
+        .badge-scheduled { background: #e8f0fe; color: #1a73e8; }
+        .badge-early { background: #fef7e0; color: #f9ab00; }
+        
+        .loan-list { list-style: none; }
+        .loan-item { padding: 10px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 8px; cursor: pointer; }
+        .loan-item:hover { background: #f8f9fa; }
+        .loan-item.active { border-color: #1a73e8; background: #e8f0fe; }
+        
+        .info { background: #e8f0fe; padding: 10px; border-radius: 4px; margin-bottom: 15px; font-size: 14px; }
+        .error { background: #fce8e6; color: #d93025; padding: 10px; border-radius: 4px; margin-bottom: 15px; }
+        .success { background: #e6f4ea; color: #1e8e3e; padding: 10px; border-radius: 4px; margin-bottom: 15px; }
+        
+        .scrollable { max-height: 400px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>💰 Кредитный калькулятор</h1>
+        
+        <div id="message"></div>
+        
+        <div class="grid">
+            <!-- Левая колонка: создание кредита и список -->
+            <div>
+                <div class="card">
+                    <h2>➕ Создать кредит</h2>
+                    <div class="form-group">
+                        <label>Сумма кредита (руб):</label>
+                        <input type="number" id="amount" value="1000000" step="1000">
+                    </div>
+                    <div class="form-group">
+                        <label>Срок (месяцев):</label>
+                        <input type="number" id="termMonths" value="12">
+                    </div>
+                    <div class="form-group">
+                        <label>Процентная ставка (% годовых):</label>
+                        <input type="number" id="interestRate" value="15" step="0.1">
+                    </div>
+                    <div class="form-group">
+                        <label>Дата начала:</label>
+                        <input type="date" id="startDate" value="2026-01-01">
+                    </div>
+                    <button onclick="createLoan()">Создать кредит</button>
+                </div>
+                
+                <div class="card">
+                    <h2>📋 Список кредитов</h2>
+                    <button class="secondary" onclick="loadLoans()">Обновить список</button>
+                    <ul class="loan-list" id="loanList" style="margin-top: 15px;"></ul>
+                </div>
+            </div>
+            
+            <!-- Правая колонка: работа с выбранным кредитом -->
+            <div>
+                <div class="card">
+                    <h2>💳 Внести платеж</h2>
+                    <div id="selectedLoanInfo" class="info" style="display:none;"></div>
+                    <div class="form-group">
+                        <label>Сумма платежа (руб):</label>
+                        <input type="number" id="paymentAmount" step="0.01">
+                    </div>
+                    <div class="form-group">
+                        <label>Дата платежа:</label>
+                        <input type="date" id="paymentDate">
+                    </div>
+                    <button onclick="makePayment()">Внести платеж</button>
+                </div>
+                
+                <div class="card">
+                    <h2>📅 График платежей</h2>
+                    <div class="scrollable">
+                        <table id="scheduleTable">
+                            <thead>
+                                <tr>
+                                    <th>№</th>
+                                    <th>Дата</th>
+                                    <th>Основной долг</th>
+                                    <th>Проценты</th>
+                                    <th>Платеж</th>
+                                    <th>Заплачено</th>
+                                    <th>Статус</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <h2>📜 История операций</h2>
+                    <div class="scrollable">
+                        <table id="operationsTable">
+                            <thead>
+                                <tr>
+                                    <th>Дата</th>
+                                    <th>Тип</th>
+                                    <th>Сумма</th>
+                                    <th>На долг</th>
+                                    <th>На проценты</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const API_URL = '/api/loans';
+        let selectedLoanId = null;
+        
+        // Показать сообщение
+        function showMessage(text, type = 'success') {
+            const msg = document.getElementById('message');
+            msg.className = type;
+            msg.textContent = text;
+            setTimeout(() => { msg.textContent = ''; msg.className = ''; }, 5000);
+        }
+        
+        // Создать кредит
+        async function createLoan() {
+            const data = {
+                amount: parseFloat(document.getElementById('amount').value),
+                termMonths: parseInt(document.getElementById('termMonths').value),
+                interestRate: parseFloat(document.getElementById('interestRate').value),
+                startDate: document.getElementById('startDate').value
+            };
+            
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                
+                if (!response.ok) throw new Error('Ошибка создания кредита');
+                
+                const loan = await response.json();
+                showMessage(`Кредит #${loan.id} успешно создан!`);
+                loadLoans();
+                selectLoan(loan.id);
+            } catch (error) {
+                showMessage('Ошибка: ' + error.message, 'error');
+            }
+        }
+        
+        // Загрузить список кредитов
+        async function loadLoans() {
+            try {
+                const response = await fetch(API_URL);
+                const loans = await response.json();
+                
+                const list = document.getElementById('loanList');
+                list.innerHTML = '';
+                
+                loans.forEach(loan => {
+                    const li = document.createElement('li');
+                    li.className = 'loan-item' + (loan.id === selectedLoanId ? ' active' : '');
+                    li.innerHTML = `
+                        <strong>Кредит #${loan.id}</strong><br>
+                        Сумма: ${loan.amount.toLocaleString()} руб | 
+                        Срок: ${loan.termMonths} мес | 
+                        Ставка: ${loan.interestRate}%<br>
+                        Остаток: ${loan.remainingPrincipal.toLocaleString()} руб
+                    `;
+                    li.onclick = () => selectLoan(loan.id);
+                    list.appendChild(li);
+                });
+            } catch (error) {
+                showMessage('Ошибка загрузки списка: ' + error.message, 'error');
+            }
+        }
+        
+        // Выбрать кредит
+        async function selectLoan(loanId) {
+            selectedLoanId = loanId;
+            
+            try {
+                const response = await fetch(`${API_URL}/${loanId}`);
+                const loan = await response.json();
+                
+                // Показать информацию
+                const info = document.getElementById('selectedLoanInfo');
+                info.style.display = 'block';
+                info.innerHTML = `
+                    <strong>Кредит #${loan.id}</strong> | 
+                    Сумма: ${loan.amount.toLocaleString()} руб | 
+                    Остаток: <strong>${loan.remainingPrincipal.toLocaleString()} руб</strong>
+                `;
+                
+                // Заполнить график
+                const scheduleBody = document.querySelector('#scheduleTable tbody');
+                scheduleBody.innerHTML = '';
+                loan.schedule.forEach(entry => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${entry.paymentNumber}</td>
+                        <td>${entry.paymentDate}</td>
+                        <td>${entry.requiredPrincipal.toLocaleString()}</td>
+                        <td>${entry.requiredInterest.toLocaleString()}</td>
+                        <td>${entry.requiredPayment.toLocaleString()}</td>
+                        <td>${entry.paidPayment.toLocaleString()}</td>
+                        <td><span class="badge ${entry.isPaid ? 'badge-paid' : 'badge-unpaid'}">${entry.isPaid ? 'Оплачен' : 'Не оплачен'}</span></td>
+                    `;
+                    scheduleBody.appendChild(row);
+                });
+                
+                // Заполнить операции
+                const opsBody = document.querySelector('#operationsTable tbody');
+                opsBody.innerHTML = '';
+                loan.operations.forEach(op => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${op.operationDate}</td>
+                        <td><span class="badge badge-${op.operationType.toLowerCase()}">${op.operationType === 'SCHEDULED' ? 'Плановый' : 'Досрочный'}</span></td>
+                        <td>${op.amount.toLocaleString()}</td>
+                        <td>${op.principalPart.toLocaleString()}</td>
+                        <td>${op.interestPart.toLocaleString()}</td>
+                    `;
+                    opsBody.appendChild(row);
+                });
+                
+                // Обновить список
+                loadLoans();
+                
+            } catch (error) {
+                showMessage('Ошибка загрузки кредита: ' + error.message, 'error');
+            }
+        }
+        
+        // Внести платеж
+        async function makePayment() {
+            if (!selectedLoanId) {
+                showMessage('Сначала выберите кредит!', 'error');
+                return;
+            }
+            
+            const data = {
+                amount: parseFloat(document.getElementById('paymentAmount').value),
+                paymentDate: document.getElementById('paymentDate').value
+            };
+            
+            if (!data.amount || !data.paymentDate) {
+                showMessage('Заполните все поля!', 'error');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_URL}/${selectedLoanId}/payments`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                
+                if (!response.ok) throw new Error('Ошибка внесения платежа');
+                
+                showMessage('Платеж успешно внесен!');
+                selectLoan(selectedLoanId);
+            } catch (error) {
+                showMessage('Ошибка: ' + error.message, 'error');
+            }
+        }
+        
+        // Инициализация
+        document.getElementById('paymentDate').valueAsDate = new Date();
+        loadLoans();
+    </script>
+</body>
+</html>
